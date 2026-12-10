@@ -1,4 +1,5 @@
 import { defineConfig } from 'sponsorkit'
+import { openCollective } from './opencollective.ts'
 import { type GridTier, gridComposer, manualSponsor, replaceLogo } from './renderer.ts'
 import { thanksDev, withoutThanksDevPool } from './thanksdev.ts'
 import { addLifetimeTotals, withoutTotalsBelow } from './totals.ts'
@@ -25,8 +26,17 @@ export default defineConfig({
     pitch: 40,
     columns: 12, // a row holds 6 big tiles or 12 small ones, however many there are
   }),
-  // thanks.dev is not built into sponsorkit, so the providers are listed rather than detected
-  providers: ['github', 'opencollective', thanksDev],
+  // the last two are defined in this repo, so the providers are listed rather than detected
+  providers: [
+    'github',
+    openCollective({
+      // payments another account passed on, by transaction id, under the account they were really from
+      forwarded: {
+        'vite-ecosystem-fund': ['d462d925-6265-48bc-a756-f2d3ec6260a0'], // sent to Vue, which passed it on
+      },
+    }),
+    thanksDev,
+  ],
   async onSponsorsAllFetched(sponsors) {
     await addLifetimeTotals(sponsors) // what each sponsor has paid in all, which orders a tier
     sponsors = withoutTotalsBelow(sponsors, 1) // under a dollar in all is left out, whatever the source
@@ -38,6 +48,11 @@ export default defineConfig({
       logoScale: 0.66,
       logoOffset: [0, 0.055], // a little below the middle, where a downward triangle looks centred
     })
+    await replaceLogo(sponsors, 'vite-ecosystem-fund', {
+      avatarUrl: 'https://raw.githubusercontent.com/cloudflare/cloudflare-docs/production/public/logo.svg',
+      logoScale: 0.78, // the cloud runs edge to edge, so shrink it to sit inside the tile
+      logoOffset: [0, -0.03], // a little above the middle, where a flat-bottomed shape looks centred
+    })
     const manual = await Promise.all([
       manualSponsor({
         type: 'Organization',
@@ -47,15 +62,6 @@ export default defineConfig({
         websiteUrl: 'https://globalbrains.com/',
         linkUrl: 'https://github.com/globalbrain',
       }),
-      manualSponsor({
-        type: 'Organization',
-        login: 'vite-ecosystem-fund',
-        name: 'Vite Ecosystem Fund',
-        avatarUrl: 'https://raw.githubusercontent.com/cloudflare/cloudflare-docs/production/public/logo.svg',
-        linkUrl: 'https://opencollective.com/cloudflare/projects/vite-ecosystem-fund',
-        logoScale: 0.78, // the cloud runs edge to edge, so shrink it to sit inside the tile
-        logoOffset: [0, -0.03], // a little above the middle, where a flat-bottomed shape looks centred
-      }, 500),
     ])
     return [...manual, ...sponsors]
   },

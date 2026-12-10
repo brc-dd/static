@@ -5,8 +5,9 @@ import process from 'node:process'
  * Lifetime totals for sponsorkit.
  *
  * sponsorkit knows what a sponsor pays per month, not what they have paid in all. `addLifetimeTotals`
- * works that out once per fetch and records it on each sponsorship. The grid renderer orders the
- * tiles inside a tier by it.
+ * works that out for GitHub Sponsors once per fetch and records it on each sponsorship. The
+ * OpenCollective and thanks.dev providers here record theirs as they fetch. The grid renderer
+ * orders the tiles inside a tier by it.
  */
 
 export interface SponsorshipWithTotal extends Sponsorship {
@@ -118,61 +119,19 @@ async function githubTotals() {
   return totals
 }
 
-interface OpenCollectiveCredits {
-  account: {
-    transactions: {
-      totalCount: number
-      nodes: { amount: { value: number | null }, fromAccount: { slug: string } | null }[]
-    }
-  } | null
-}
-
-/** What each account has paid this one through OpenCollective, in cents, by slug. */
-async function openCollectiveTotals() {
-  const slug = env('SPONSORKIT_OPENCOLLECTIVE_SLUG')
-  const totals = new Map<string, number>()
-  for (let offset = 0, more = true; more;) {
-    const data: OpenCollectiveCredits = await query('https://api.opencollective.com/graphql/v2', { 'Api-Key': env('SPONSORKIT_OPENCOLLECTIVE_KEY') }, `{
-      account(slug: ${JSON.stringify(slug)}) {
-        transactions(limit: 1000, offset: ${offset}, type: CREDIT) {
-          totalCount
-          nodes { amount { value } fromAccount { slug } }
-        }
-      }
-    }`)
-    const page = data.account?.transactions
-    if (!page)
-      throw new Error(`Lifetime totals: OpenCollective has no account called ${slug}`)
-    for (const { amount, fromAccount } of page.nodes) {
-      if (fromAccount)
-        totals.set(fromAccount.slug, (totals.get(fromAccount.slug) ?? 0) + (amount.value ?? 0) * 100)
-    }
-    offset += page.nodes.length
-    more = page.nodes.length > 0 && offset < page.totalCount
-  }
-  return totals
-}
-
-const sources: Record<string, () => Promise<Map<string, number>>> = {
-  github: githubTotals,
-  opencollective: openCollectiveTotals,
-}
-
 /**
- * Record on each sponsorship what its sponsor has paid in all. Use it as sponsorkit's
+ * Record on each GitHub sponsorship what its sponsor has paid in all. Use it as sponsorkit's
  * `onSponsorsAllFetched`, so the totals are stored in the cache with everything else.
  */
 export async function addLifetimeTotals(sponsors: SponsorshipWithTotal[]) {
-  for (const [provider, fetchTotals] of Object.entries(sources)) {
-    const ships = sponsors.filter(ship => ship.provider === provider)
-    if (!ships.length)
-      continue
-    const totals = await fetchTotals()
-    for (const ship of ships) {
-      const cents = totals.get(ship.sponsor.login)
-      if (cents !== undefined)
-        ship.totalDollars = Math.round(cents) / 100
-    }
+  const ships = sponsors.filter(ship => ship.provider === 'github')
+  if (!ships.length)
+    return
+  const totals = await githubTotals()
+  for (const ship of ships) {
+    const cents = totals.get(ship.sponsor.login)
+    if (cents !== undefined)
+      ship.totalDollars = Math.round(cents) / 100
   }
 }
 
