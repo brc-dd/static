@@ -3,7 +3,7 @@
   "type": "module",
   "devDependencies": {
     "@tsconfig/bases": "^1.0.30",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "sponsorkit": "^19.0.0"
   },
   "packageManager": "pnpm@12.23.0"
